@@ -38,7 +38,7 @@ jobs:
           cd ffmpeg-kit-src
           export ANDROID_SDK_ROOT="${ANDROID_HOME}"
           export ANDROID_NDK_ROOT="${ANDROID_HOME}/ndk/25.2.9519653"
-          ./android.sh --full --disable-arm64-v8a --disable-x86 --disable-x86-64
+          ./android.sh --disable-arm-v7a --enable-android-media-codec --enable-android-zlib --enable-lame --enable-opus --enable-libvorbis --enable-libvpx --enable-openh264 --disable-arm64-v8a --disable-x86 --disable-x86-64
           mkdir -p ../ffmpegkit-arm32-out
           AAR_FILE=$(find prebuilt -name "*.aar" | head -n 1)
           test -n "$AAR_FILE"
