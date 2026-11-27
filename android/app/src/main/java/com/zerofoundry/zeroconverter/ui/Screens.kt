@@ -117,6 +117,7 @@ fun ZeroConverterRootScreen(
     onPickFolder: () -> Unit,
     onPickOutputFolder: () -> Unit,
     onPickWatchFolder: () -> Unit,
+    onRequestNotifications: () -> Unit,
     onRequestAllFilesAccess: () -> Unit,
     onRequestBatteryExemption: () -> Unit,
 ) {
@@ -129,7 +130,19 @@ fun ZeroConverterRootScreen(
     val quickPrompt by viewModel.quickPrompt.collectAsState()
     val banner by viewModel.bannerMessage.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+    val showOnboarding by viewModel.showOnboarding.collectAsState()
+    val permissionState by viewModel.permissionState.collectAsState()
     val context = LocalContext.current
+
+    if (showOnboarding) {
+        OnboardingDialog(
+            permissionState = permissionState,
+            onRequestNotifications = onRequestNotifications,
+            onRequestAllFilesAccess = onRequestAllFilesAccess,
+            onRequestBatteryExemption = onRequestBatteryExemption,
+            onFinish = { viewModel.completeOnboarding() },
+        )
+    }
 
     if (showLicenses) {
         LicensesDialog(onDismiss = { showLicenses = false })
@@ -363,6 +376,7 @@ private fun ConvertTab(
     val watchLastEvent by viewModel.watchLastEvent.collectAsState()
     val watchLastError by viewModel.watchLastError.collectAsState()
     val watchDirCount by viewModel.watchDirCount.collectAsState()
+    val permissionState by viewModel.permissionState.collectAsState()
 
     var formatQuery by remember { mutableStateOf("") }
 
@@ -378,8 +392,8 @@ private fun ConvertTab(
                 watchedCount = if (watchDirCount > 0) watchDirCount else prefs.effectiveWatchFolders().size,
                 lastEvent = watchLastEvent,
                 lastError = watchLastError,
-                hasAllFiles = AppSettingsRepository.hasAllFilesAccess(),
-                batteryExempt = AppSettingsRepository.isIgnoringBatteryOptimizations(context),
+                hasAllFiles = permissionState.allFilesGranted,
+                batteryExempt = permissionState.batteryExemptGranted,
                 onToggle = { checked ->
                     if (checked && !AppSettingsRepository.hasAllFilesAccess()) {
                         onRequestAllFilesAccess()
@@ -522,6 +536,17 @@ private fun ConvertTab(
                             text = stringResource(R.string.zc_rail_convertto),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
+                        )
+                        PresetsBar(
+                            builtInPresets = remember(prefs.languageCode) { viewModel.builtInPresets() },
+                            customPresets = prefs.customPresets,
+                            selectedTarget = selectedTarget,
+                            quality = quality,
+                            longestEdge = longestEdge,
+                            availableTargets = targets,
+                            onApplyPreset = { viewModel.applyPreset(it) },
+                            onSaveCustomPreset = { viewModel.saveCurrentAsPreset(it) },
+                            onDeleteCustomPreset = { viewModel.deleteCustomPreset(it) },
                         )
                         if (targets.isEmpty()) {
                             Text(
@@ -1011,26 +1036,24 @@ private fun RenameToConvertHeroCard(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            if (!hasAllFiles || !batteryExempt) {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (!hasAllFiles) {
-                        AssistChip(
-                            onClick = onRequestAllFilesAccess,
-                            leadingIcon = { Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text(stringResource(R.string.rename_grant_all_files)) },
-                        )
-                    }
-                    if (!batteryExempt) {
-                        AssistChip(
-                            onClick = onRequestBatteryExemption,
-                            leadingIcon = { Icon(Icons.Default.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text(stringResource(R.string.rename_battery_exempt)) },
-                        )
-                    }
-                }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PermissionStatusControl(
+                    granted = hasAllFiles,
+                    icon = Icons.Default.Security,
+                    actionLabel = stringResource(R.string.rename_grant_all_files),
+                    grantedLabel = stringResource(R.string.perm_all_files_granted),
+                    onClick = onRequestAllFilesAccess,
+                )
+                PermissionStatusControl(
+                    granted = batteryExempt,
+                    icon = Icons.Default.BatteryChargingFull,
+                    actionLabel = stringResource(R.string.rename_battery_exempt),
+                    grantedLabel = stringResource(R.string.perm_battery_exempt_granted),
+                    onClick = onRequestBatteryExemption,
+                )
             }
         }
     }
@@ -1052,6 +1075,7 @@ private fun SettingsTab(
     val watchLastEvent by viewModel.watchLastEvent.collectAsState()
     val watchLastError by viewModel.watchLastError.collectAsState()
     val watchDirCount by viewModel.watchDirCount.collectAsState()
+    val permissionState by viewModel.permissionState.collectAsState()
     var showLanguageDialog by remember { mutableStateOf(false) }
 
     if (showLanguageDialog) {
@@ -1254,13 +1278,24 @@ private fun SettingsTab(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onRequestAllFilesAccess) {
-                            Text(stringResource(R.string.rename_grant_all_files))
-                        }
-                        OutlinedButton(onClick = onRequestBatteryExemption) {
-                            Text(stringResource(R.string.rename_battery_exempt))
-                        }
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PermissionStatusControl(
+                            granted = permissionState.allFilesGranted,
+                            icon = Icons.Default.Security,
+                            actionLabel = stringResource(R.string.rename_grant_all_files),
+                            grantedLabel = stringResource(R.string.perm_all_files_granted),
+                            onClick = onRequestAllFilesAccess,
+                        )
+                        PermissionStatusControl(
+                            granted = permissionState.batteryExemptGranted,
+                            icon = Icons.Default.BatteryChargingFull,
+                            actionLabel = stringResource(R.string.rename_battery_exempt),
+                            grantedLabel = stringResource(R.string.perm_battery_exempt_granted),
+                            onClick = onRequestBatteryExemption,
+                        )
                     }
 
                     HorizontalDivider()
@@ -1435,6 +1470,26 @@ private fun SettingsTab(
                     }
                     if (statusText.isNotEmpty()) {
                         Text(statusText, style = MaterialTheme.typography.bodySmall)
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = { viewModel.openOnboarding() })
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.onboarding_reopen_title), fontWeight = FontWeight.Medium)
+                            Text(
+                                stringResource(R.string.onboarding_reopen_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
                     }
 
                     HorizontalDivider()

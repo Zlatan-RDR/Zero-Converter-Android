@@ -49,8 +49,15 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
 
-            <!-- Android Share Sheet integration (replaces Windows Explorer right-click menu) -->
+        <!-- Translucent Android Share Sheet bottom sheet without leaving caller app -->
+        <activity
+            android:name=".QuickShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.ZeroConverter.Transparent"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -71,6 +78,18 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <!-- Quick Settings system tile to toggle Rename-to-Convert -->
+        <service
+            android:name=".service.RenameWatchTileService"
+            android:exported="true"
+            android:icon="@android:drawable/ic_menu_edit"
+            android:label="@string/tile_watch_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Foreground service for batch & video conversions (mediaProcessing on API 35+, dataSync on API 34) -->
         <service

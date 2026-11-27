@@ -1,20 +1,118 @@
 package com.zerofoundry.zeroconverter.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
+import com.zerofoundry.zeroconverter.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
 data class LocaleOption(
     val code: String,
     val nativeName: String,
 )
+
+data class ConversionPreset(
+    val id: String,
+    val name: String,
+    val targetFormat: String,
+    val maxEdge: Int? = null,
+    val quality: Int = 90,
+    val isBuiltIn: Boolean = false,
+)
+
+object PresetStore {
+    fun builtInPresets(context: Context): List<ConversionPreset> = listOf(
+        ConversionPreset(
+            id = "builtin_whatsapp",
+            name = context.getString(R.string.preset_whatsapp),
+            targetFormat = "webp",
+            maxEdge = 1280,
+            quality = 80,
+            isBuiltIn = true,
+        ),
+        ConversionPreset(
+            id = "builtin_telegram",
+            name = context.getString(R.string.preset_telegram),
+            targetFormat = "webp",
+            maxEdge = 512,
+            quality = 85,
+            isBuiltIn = true,
+        ),
+        ConversionPreset(
+            id = "builtin_mp3",
+            name = context.getString(R.string.preset_mp3),
+            targetFormat = "mp3",
+            maxEdge = null,
+            quality = 90,
+            isBuiltIn = true,
+        ),
+        ConversionPreset(
+            id = "builtin_gif",
+            name = context.getString(R.string.preset_gif),
+            targetFormat = "gif",
+            maxEdge = null,
+            quality = 80,
+            isBuiltIn = true,
+        ),
+    )
+
+    fun encodeCustomPresets(presets: List<ConversionPreset>): String {
+        val arr = JSONArray()
+        for (p in presets) {
+            if (p.isBuiltIn) continue
+            arr.put(
+                JSONObject().apply {
+                    put("id", p.id)
+                    put("name", p.name)
+                    put("target_format", p.targetFormat)
+                    if (p.maxEdge != null) put("max_edge", p.maxEdge) else put("max_edge", JSONObject.NULL)
+                    put("quality", p.quality)
+                },
+            )
+        }
+        return arr.toString()
+    }
+
+    fun decodeCustomPresets(rawJson: String?): List<ConversionPreset> {
+        if (rawJson.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(rawJson)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val name = o.optString("name").trim()
+                    val target = o.optString("target_format").trim().lowercase()
+                    if (name.isEmpty() || target.isEmpty()) continue
+                    val id = o.optString("id").ifBlank { UUID.randomUUID().toString() }
+                    val edge = if (o.isNull("max_edge")) null else o.optInt("max_edge").takeIf { it > 0 }
+                    val quality = o.optInt("quality", 90).coerceIn(1, 100)
+                    add(
+                        ConversionPreset(
+                            id = id,
+                            name = name,
+                            targetFormat = target,
+                            maxEdge = edge,
+                            quality = quality,
+                            isBuiltIn = false,
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+}
 
 val SUPPORTED_LOCALES = listOf(
     LocaleOption("system", "System"),
@@ -43,6 +141,8 @@ data class AppPreferences(
     val extraWatchFolders: Set<String> = emptySet(),
     val excludedWatchFolders: Set<String> = emptySet(),
     val preferMedia3Video: Boolean = true,
+    val onboardingCompleted: Boolean = false,
+    val customPresets: List<ConversionPreset> = emptyList(),
 ) {
     fun effectiveWatchFolders(): List<String> {
         val defaults = defaultPhoneWatchFolders().filterNot { it in excludedWatchFolders }
@@ -89,6 +189,8 @@ class AppSettingsRepository(context: Context) {
         extraWatchFolders = prefs.getStringSet(KEY_EXTRA_WATCH_FOLDERS, emptySet())?.toSet() ?: emptySet(),
         excludedWatchFolders = prefs.getStringSet(KEY_EXCLUDED_WATCH_FOLDERS, emptySet())?.toSet() ?: emptySet(),
         preferMedia3Video = prefs.getBoolean(KEY_PREFER_MEDIA3, true),
+        onboardingCompleted = prefs.getBoolean(KEY_ONBOARDING_DONE, false),
+        customPresets = PresetStore.decodeCustomPresets(prefs.getString(KEY_CUSTOM_PRESETS, null)),
     )
 
     fun setLanguage(code: String) {
@@ -168,6 +270,24 @@ class AppSettingsRepository(context: Context) {
         _state.value = _state.value.copy(preferMedia3Video = preferMedia3)
     }
 
+    fun setOnboardingCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, completed).apply()
+        _state.value = _state.value.copy(onboardingCompleted = completed)
+    }
+
+    fun addCustomPreset(preset: ConversionPreset) {
+        val next = _state.value.customPresets.filterNot { it.id == preset.id } +
+            preset.copy(isBuiltIn = false)
+        prefs.edit().putString(KEY_CUSTOM_PRESETS, PresetStore.encodeCustomPresets(next)).apply()
+        _state.value = _state.value.copy(customPresets = next)
+    }
+
+    fun removeCustomPreset(presetId: String) {
+        val next = _state.value.customPresets.filterNot { it.id == presetId }
+        prefs.edit().putString(KEY_CUSTOM_PRESETS, PresetStore.encodeCustomPresets(next)).apply()
+        _state.value = _state.value.copy(customPresets = next)
+    }
+
     companion object {
         private const val KEY_LANGUAGE = "language_code"
         private const val KEY_KEEP_ORIGINAL = "keep_original"
@@ -179,6 +299,18 @@ class AppSettingsRepository(context: Context) {
         private const val KEY_EXTRA_WATCH_FOLDERS = "extra_watch_folders"
         private const val KEY_EXCLUDED_WATCH_FOLDERS = "excluded_watch_folders"
         private const val KEY_PREFER_MEDIA3 = "prefer_media3_video"
+        private const val KEY_ONBOARDING_DONE = "onboarding_completed"
+        private const val KEY_CUSTOM_PRESETS = "custom_presets_json"
+
+        fun hasNotificationPermission(context: Context): Boolean =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
 
         fun hasAllFilesAccess(): Boolean =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

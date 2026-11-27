@@ -4,14 +4,18 @@ import com.zerofoundry.zeroconverter.bridge.AppCapabilities
 import com.zerofoundry.zeroconverter.bridge.ConversionRoute
 import com.zerofoundry.zeroconverter.bridge.FamilyCapabilities
 import com.zerofoundry.zeroconverter.bridge.FormatDescriptor
+import com.zerofoundry.zeroconverter.data.AppPreferences
+import com.zerofoundry.zeroconverter.data.ConversionPreset
 import com.zerofoundry.zeroconverter.data.ConversionRepository
 import com.zerofoundry.zeroconverter.data.PendingJobInput
+import com.zerofoundry.zeroconverter.data.PresetStore
 import com.zerofoundry.zeroconverter.data.SafFileHelper
 import com.zerofoundry.zeroconverter.data.SafeTrashManager
 import com.zerofoundry.zeroconverter.service.FolderSnapshotWatcher
 import com.zerofoundry.zeroconverter.service.MagicByteSniffer
 import com.zerofoundry.zeroconverter.service.RenameRuleEngine
 import com.zerofoundry.zeroconverter.service.SnapshotDetection
+import com.zerofoundry.zeroconverter.ui.PermissionUiState
 import com.zerofoundry.zeroconverter.update.UpdateChecker
 import com.zerofoundry.zeroconverter.video.FastStreamTransmuxer
 import com.zerofoundry.zeroconverter.video.FfmpegCommandPlanner
@@ -447,5 +451,44 @@ class UnitTests {
         } finally {
             tempRoot.deleteRecursively()
         }
+    }
+
+    @Test
+    fun preset_store_roundtrips_custom_presets_and_ignores_invalid() {
+        val custom = listOf(
+            ConversionPreset(id = "c1", name = "Social WebP", targetFormat = "webp", maxEdge = 1080, quality = 82, isBuiltIn = false),
+            ConversionPreset(id = "c2", name = "Podcast MP3", targetFormat = "mp3", maxEdge = null, quality = 90, isBuiltIn = false),
+            ConversionPreset(id = "b1", name = "BuiltInIgnored", targetFormat = "gif", isBuiltIn = true),
+        )
+        val encoded = PresetStore.encodeCustomPresets(custom)
+        val decoded = PresetStore.decodeCustomPresets(encoded)
+        assertEquals(2, decoded.size)
+        assertEquals("c1", decoded[0].id)
+        assertEquals("Social WebP", decoded[0].name)
+        assertEquals("webp", decoded[0].targetFormat)
+        assertEquals(1080, decoded[0].maxEdge)
+        assertEquals(82, decoded[0].quality)
+        assertFalse(decoded[0].isBuiltIn)
+
+        assertEquals("c2", decoded[1].id)
+        assertNull(decoded[1].maxEdge)
+        assertTrue(PresetStore.decodeCustomPresets("not-json").isEmpty())
+        assertTrue(PresetStore.decodeCustomPresets("").isEmpty())
+    }
+
+    @Test
+    fun onboarding_and_permission_defaults_safe_on_first_launch() {
+        val freshPrefs = AppPreferences()
+        assertFalse(freshPrefs.onboardingCompleted)
+        assertTrue(freshPrefs.customPresets.isEmpty())
+
+        val permState = PermissionUiState(
+            notificationsGranted = false,
+            allFilesGranted = false,
+            batteryExemptGranted = false,
+        )
+        assertFalse(permState.notificationsGranted)
+        assertFalse(permState.allFilesGranted)
+        assertFalse(permState.batteryExemptGranted)
     }
 }

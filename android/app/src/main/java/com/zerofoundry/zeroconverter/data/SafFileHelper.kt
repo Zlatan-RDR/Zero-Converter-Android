@@ -207,7 +207,25 @@ object SafFileHelper {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return Intent.createChooser(sendIntent, null).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    fun shareMultipleFilesIntent(context: Context, outputs: List<Pair<String, String>>): Intent {
+        if (outputs.size == 1) {
+            return shareFileIntent(context, outputs.first().first, outputs.first().second)
+        }
+        val uris = ArrayList<Uri>(outputs.size)
+        for ((pathOrUri, _) in outputs) {
+            uris.add(resolvePlayableUri(context, pathOrUri))
+        }
+        val sendIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "*/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return Intent.createChooser(sendIntent, null).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
 

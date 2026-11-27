@@ -18,6 +18,7 @@ data class UnifiedJobUi(
     val isVideo: Boolean,
     val inputBytes: Long? = null,
     val outputBytes: Long? = null,
+    val clientJobId: String = id,
 )
 
 data class BatchDispatchItem(

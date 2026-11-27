@@ -66,7 +66,9 @@ class MainActivity : AppCompatActivity() {
         }
 
     private val requestNotificationsLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+            viewModel.refreshPermissions()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +85,7 @@ class MainActivity : AppCompatActivity() {
                     onPickFolder = { pickFolderLauncher.launch(null) },
                     onPickOutputFolder = { pickOutputFolderLauncher.launch(null) },
                     onPickWatchFolder = { pickWatchFolderLauncher.launch(null) },
+                    onRequestNotifications = { requestNotificationPermissionOrSettings() },
                     onRequestAllFilesAccess = { openAllFilesAccessSettings() },
                     onRequestBatteryExemption = { openBatteryOptimizationExemption() },
                 )
@@ -92,6 +95,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        viewModel.refreshPermissions()
         viewModel.refreshTrash()
         if (viewModel.preferences.value.folderWatchEnabled &&
             AppSettingsRepository.hasAllFilesAccess() &&
@@ -187,6 +191,26 @@ class MainActivity : AppCompatActivity() {
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) {
                 requestNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    private fun requestNotificationPermissionOrSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = AppSettingsRepository.hasNotificationPermission(this)
+            if (!granted && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                requestNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
+            }
+            if (!granted) {
+                runCatching {
+                    val settingsIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    }
+                    startActivity(settingsIntent)
+                }.onFailure {
+                    requestNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
             }
         }
     }

@@ -11,8 +11,10 @@ import com.zerofoundry.zeroconverter.bridge.NativeEngine
 import com.zerofoundry.zeroconverter.bridge.PreflightResult
 import com.zerofoundry.zeroconverter.data.AppPreferences
 import com.zerofoundry.zeroconverter.data.AppSettingsRepository
+import com.zerofoundry.zeroconverter.data.ConversionPreset
 import com.zerofoundry.zeroconverter.data.ConversionRepository
 import com.zerofoundry.zeroconverter.data.PendingJobInput
+import com.zerofoundry.zeroconverter.data.PresetStore
 import com.zerofoundry.zeroconverter.data.SafFileHelper
 import com.zerofoundry.zeroconverter.data.SafeTrashManager
 import com.zerofoundry.zeroconverter.data.StagedInput
@@ -43,6 +45,12 @@ data class QuickOptionsPrompt(
     val path: String,
     val targetFormat: String,
     val maxSize: Int?,
+)
+
+data class PermissionUiState(
+    val notificationsGranted: Boolean = true,
+    val allFilesGranted: Boolean = false,
+    val batteryExemptGranted: Boolean = false,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -106,6 +114,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _trashEntries = MutableStateFlow<List<TrashEntry>>(emptyList())
     val trashEntries: StateFlow<List<TrashEntry>> = _trashEntries.asStateFlow()
+
+    private val _permissionState = MutableStateFlow(currentPermissionState())
+    val permissionState: StateFlow<PermissionUiState> = _permissionState.asStateFlow()
+
+    private val _showOnboarding = MutableStateFlow(!settingsRepo.state.value.onboardingCompleted)
+    val showOnboarding: StateFlow<Boolean> = _showOnboarding.asStateFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -219,6 +233,57 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAudioMono(mono: Boolean) {
         _audioMono.value = mono
+    }
+
+    fun applyPreset(preset: ConversionPreset) {
+        _quality.value = preset.quality.coerceIn(1, 100)
+        _longestEdge.value = preset.maxEdge?.toString().orEmpty()
+        if (preset.targetFormat in _availableTargets.value || _availableTargets.value.isEmpty()) {
+            _selectedTarget.value = preset.targetFormat
+        }
+        runPreflight()
+    }
+
+    fun saveCurrentAsPreset(name: String) {
+        val cleanName = name.trim()
+        val target = _selectedTarget.value ?: return
+        if (cleanName.isEmpty()) return
+        val preset = ConversionPreset(
+            id = "custom_${System.currentTimeMillis()}",
+            name = cleanName,
+            targetFormat = target,
+            maxEdge = _longestEdge.value.toIntOrNull()?.takeIf { it > 0 },
+            quality = _quality.value,
+            isBuiltIn = false,
+        )
+        settingsRepo.addCustomPreset(preset)
+    }
+
+    fun deleteCustomPreset(presetId: String) {
+        settingsRepo.removeCustomPreset(presetId)
+    }
+
+    fun builtInPresets(): List<ConversionPreset> = PresetStore.builtInPresets(context)
+
+    private fun currentPermissionState(): PermissionUiState = runCatching {
+        PermissionUiState(
+            notificationsGranted = AppSettingsRepository.hasNotificationPermission(context),
+            allFilesGranted = AppSettingsRepository.hasAllFilesAccess(),
+            batteryExemptGranted = AppSettingsRepository.isIgnoringBatteryOptimizations(context),
+        )
+    }.getOrDefault(PermissionUiState())
+
+    fun refreshPermissions() {
+        _permissionState.value = currentPermissionState()
+    }
+
+    fun openOnboarding() {
+        _showOnboarding.value = true
+    }
+
+    fun completeOnboarding() {
+        settingsRepo.setOnboardingCompleted(true)
+        _showOnboarding.value = false
     }
 
     private fun recomputeTargets(items: List<QueuedFileUi>) {

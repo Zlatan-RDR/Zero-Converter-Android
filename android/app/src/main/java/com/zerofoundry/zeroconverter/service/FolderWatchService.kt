@@ -70,6 +70,7 @@ class FolderWatchService : Service() {
             stopMonitoring()
             _isRunning.value = false
             _observedDirCount.value = 0
+            RenameWatchTileService.requestSync(applicationContext)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -81,6 +82,7 @@ class FolderWatchService : Service() {
         startTypedForeground(notification)
         _isRunning.value = true
         _lastError.value = null
+        RenameWatchTileService.requestSync(applicationContext)
 
         scope.launch {
             runCatching { NativeEngine.init() }

@@ -62,6 +62,12 @@ class ConversionForegroundService : Service() {
     @Volatile
     private var lastNotificationMs = 0L
 
+    @Volatile
+    private var lastCompletedOutputPath: String? = null
+
+    @Volatile
+    private var lastCompletedFormat: String = ""
+
     override fun onCreate() {
         super.onCreate()
         settings = AppSettingsRepository(applicationContext)
@@ -281,9 +287,12 @@ class ConversionForegroundService : Service() {
                                 keepOriginal = false,
                             )
                         }
+                        val finalOut = publishedUri ?: res.outputPath
+                        lastCompletedOutputPath = finalOut
+                        lastCompletedFormat = targetFormat
                         ConversionRepository.markCompleted(
                             id = clientJobId,
-                            outputPathOrUri = publishedUri ?: res.outputPath,
+                            outputPathOrUri = finalOut,
                             message = res.message,
                             inputBytes = srcFile.length(),
                             outputBytes = outBytes,
@@ -419,9 +428,13 @@ class ConversionForegroundService : Service() {
                             keepOriginal = false,
                         )
                     }
+                    val finalOut = published?.toString() ?: outPath
+                    lastCompletedOutputPath = finalOut
+                    lastCompletedFormat = ConversionRepository.findJob(id)?.outputFormat
+                        ?: outPath.substringAfterLast('.', "")
                     ConversionRepository.markCompleted(
                         id = id,
-                        outputPathOrUri = published?.toString() ?: outPath,
+                        outputPathOrUri = finalOut,
                         message = message.ifBlank { getString(R.string.zc_status_done) },
                         inputBytes = inBytes,
                         outputBytes = outBytes,
@@ -479,9 +492,15 @@ class ConversionForegroundService : Service() {
         if (!activeRepoJobs && !videoActive) {
             totalQueued = 0
             completedCount = 0
+            val shareTarget = lastCompletedOutputPath
+            val shareFmt = lastCompletedFormat
+            lastCompletedOutputPath = null
+            lastCompletedFormat = ""
             postTerminalNotification(
-                getString(R.string.bg_done_title),
-                getString(R.string.bg_done_body),
+                title = getString(R.string.bg_done_title),
+                body = getString(R.string.bg_done_body),
+                shareOutputPathOrUri = shareTarget,
+                shareFormat = shareFmt,
             )
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -523,7 +542,12 @@ class ConversionForegroundService : Service() {
             .build()
     }
 
-    private fun postTerminalNotification(title: String, body: String) {
+    private fun postTerminalNotification(
+        title: String,
+        body: String,
+        shareOutputPathOrUri: String? = null,
+        shareFormat: String = "",
+    ) {
         val openIntent = PendingIntent.getActivity(
             this,
             2,
@@ -533,14 +557,31 @@ class ConversionForegroundService : Service() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notif = NotificationCompat.Builder(this, CHANNEL_PROGRESS)
+        val builder = NotificationCompat.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
             .setContentIntent(openIntent)
-            .build()
-        notificationManager.notify(NOTIFICATION_DONE_ID, notif)
+
+        if (!shareOutputPathOrUri.isNullOrBlank()) {
+            runCatching {
+                SafFileHelper.shareFileIntent(applicationContext, shareOutputPathOrUri, shareFormat)
+            }.getOrNull()?.let { shareIntent ->
+                val sharePending = PendingIntent.getActivity(
+                    this,
+                    3,
+                    shareIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                builder.addAction(
+                    android.R.drawable.ic_menu_share,
+                    getString(R.string.notif_action_share),
+                    sharePending,
+                )
+            }
+        }
+        notificationManager.notify(NOTIFICATION_DONE_ID, builder.build())
     }
 
     private fun ensureChannels() {

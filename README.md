@@ -35,12 +35,15 @@
     - `+` لفتح نافذة تأكيد سريعة قبل التحويل.
   - يعتمد على **رصد مزدوج** (`FileObserver` + `Snapshot Polling Diff`) وفحص **Magic Bytes** لتجاوز قيود نظام FUSE في أندرويد 11–16 وHyperOS.
 - **سلة محذوفات آمنة ومجلد إخراج مخصص:** استعادة الملفات الأصلية المحذوفة أو إفراغ السلة مع حفظ تلقائي أو مخصص عبر SAF.
+- **نافذة التحويل السريعة عند المشاركة (`QuickShareActivity`):** شارك ملفاتك من المعرض أو واتساب أو تليجرام لتظهر نافذة عائمة للتحويل السريع وزر «تحويل ومشاركة فوراً» دون مغادرة التطبيق.
+- **قوالب التحويل الجاهزة + القوالب المخصّصة:** ضغط لواتساب (`WebP · 1280px`)، ملصق تليجرام (`WebP · 512px`)، استخراج `MP3`، و`GIF خفيف` مع إمكانية حفظ قوالبك الخاصة.
+- **أيقونة الإعدادات السريعة وزر مشاركة بالإشعار:** أيقونة نظام لتشغيل/إيقاف مراقبة إعادة التسمية بضغطة واحدة، وزر «مشاركة» مباشر على إشعار اكتمال التحويل، وشاشة إرشاد تفاعلية بـ 3 خطوات عند أول تشغيل.
 - **فاحص تحديثات مدمج:** يتحقق تلقائياً (أو يدوياً) من آخر إصدار في `Zlatan-RDR/Zero-Converter-Android` مع تحقق **SHA-256** قبل التثبيت.
 
 ### دليل التفعيل على أندرويد 15 وHyperOS (شاومي / بوكو)
 لضمان عمل ميزة **«إعادة التسمية للتحويل»** باستمرار في الخلفية على واجهات مثل HyperOS / MIUI:
-1. فعّل مفتاح **«إعادة التسمية للتحويل»** من الواجهة الرئيسية أو الإعدادات.
-2. اضغط **«منح صلاحية الوصول لكل الملفات»** وامنح التطبيق إذن `All files access` حتى تظهر الشارة الخضراء `✓ تم منح صلاحية الوصول لكل الملفات`.
+1. فعّل مفتاح **«إعادة التسمية للتحويل»** من الواجهة الرئيسية أو من أيقونة شريط النظام السريعة (**مراقبة التسمية**).
+2. اضغط **«منح صلاحية الوصول لكل الملفات»** وامنح التطبيق إذن `All files access` حتى تظهر الشارة الخضراء `✓ صلاحية الملفات ممنوحة`.
 3. اضغط **«استثناء البطارية (شاومي/الخلفية)»** واختر **بلا قيود (No restrictions)** حتى تظهر الشارة الخضراء `✓ مستثنى من تقييد البطارية`.
 4. *(مستحسن على شاومي/بوكو)* من معلومات التطبيق، فعّل **التشغيل التلقائي (Autostart)** واختر عرض الإشعارات المستمرة لتبقى الخدمة الأمامية نشطة.
 
@@ -60,6 +63,9 @@
   - Supports inline modifiers in any order: `&` (toggle keep original), `@N` (max dimension), `+` (prompt before converting).
   - Dual **FUSE-resilient watcher** combining `FileObserver` + lightweight 1.5s snapshot diff + header **Magic-Byte sniffing**.
 - **Safe `.Trash` Recovery & In-App GitHub Updater:** Restore or empty moved originals, pick custom SAF output folders, and check updates with SHA-256 verification.
+- **Quick Share Floating Sheet (`QuickShareActivity`) & Direct Notification Share:** Share directly from Gallery, WhatsApp, or Telegram to convert or "Convert & Share Now" over your current app, plus a one-tap **Share** action button directly on the completion notification.
+- **One-Tap Conversion Presets & Custom Presets:** Built-in presets for **WhatsApp Compress** (`WebP · 1280px · 80%`), **Telegram Sticker** (`WebP · 512px · 85%`), **Extract MP3 Audio**, and **Compact GIF**, plus save/delete support for custom presets.
+- **Quick Settings System Tile (`RenameWatchTileService`) & 3-Page Onboarding:** Toggle `FolderWatchService` right from Android Quick Settings and complete initial permissions with live green checkmark indicators.
 
 ---
 
