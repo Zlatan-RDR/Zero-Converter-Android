@@ -1,0 +1,36 @@
+[workspace]
+
+[package]
+name = "zeroconverter-android-core"
+version = "0.1.1"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Android JNI bridge and core engine wrapper for ZeroConverter"
+
+[lib]
+name = "zeroconverter_android"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["mp3"]
+mp3 = ["zeroconverter-core/mp3"]
+
+[dependencies]
+zeroconverter-core = { path = "../ZeroConverter/src-tauri/crates/zeroconverter-core", default-features = false, features = ["mp3"] }
+zero_fs = { path = "../ZeroConverter/src-tauri/crates/zero_fs" }
+jni = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

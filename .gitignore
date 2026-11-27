@@ -1,0 +1,37 @@
+# Keystores & Secrets (NEVER commit signing keys or passwords)
+*.jks
+*.keystore
+*.p12
+*.pepk
+keystore.env
+local.properties
+
+# Large APK / AAB artifacts & release output
+*.apk
+*.aab
+ZeroConverter-debug.apk
+dist/
+
+# Gradle & Android build outputs
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/**/.cxx/
+android/captures/
+*.hprof
+
+# Rust build cache
+rust-core/target/
+ZeroConverter/src-tauri/target/
+ZeroConverter/node_modules/
+ZeroConverter/dist/
+
+# IDE & OS metadata
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+.agents/
