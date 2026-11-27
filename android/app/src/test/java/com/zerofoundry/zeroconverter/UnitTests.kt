@@ -16,6 +16,7 @@ import com.zerofoundry.zeroconverter.service.MagicByteSniffer
 import com.zerofoundry.zeroconverter.service.RenameRuleEngine
 import com.zerofoundry.zeroconverter.service.SnapshotDetection
 import com.zerofoundry.zeroconverter.ui.PermissionUiState
+import com.zerofoundry.zeroconverter.ui.UiFormatters
 import com.zerofoundry.zeroconverter.update.UpdateChecker
 import com.zerofoundry.zeroconverter.video.FastStreamTransmuxer
 import com.zerofoundry.zeroconverter.video.FfmpegCommandPlanner
@@ -490,5 +491,101 @@ class UnitTests {
         assertFalse(permState.notificationsGranted)
         assertFalse(permState.allFilesGranted)
         assertFalse(permState.batteryExemptGranted)
+    }
+
+    @Test
+    fun video_trim_and_target_size_bitrate_use_lgpl_codecs_without_x264() {
+        val h264Aac = ProbeMediaSummary(
+            videoCodec = "h264",
+            audioCodec = "aac",
+            durationMs = 60_000L,
+            width = 1920,
+            height = 1080,
+        )
+
+        // ((8 * 8192 * 0.92) / 30) - 128 = 2009 - 128 = 1881 kbps
+        val kbps30s = FfmpegCommandPlanner.computeTargetVideoBitrateKbps(
+            targetSizeMb = 8.0,
+            durationSec = 30.0,
+            audioBitrateKbps = 128,
+        )
+        assertEquals(1881, kbps30s)
+
+        // Floor clamp at 150 kbps for long clips
+        val floorKbps = FfmpegCommandPlanner.computeTargetVideoBitrateKbps(
+            targetSizeMb = 8.0,
+            durationSec = 600.0,
+            audioBitrateKbps = 128,
+        )
+        assertEquals(150, floorKbps)
+        assertEquals(480, FfmpegCommandPlanner.recommendedDownscaleHeight(400, 1080))
+
+        val trimmedCompressedPlan = FfmpegCommandPlanner.plan(
+            inputPath = "/in/sample.mp4",
+            outputPath = "/out/sample.mp4",
+            targetFormat = "mp4",
+            media = h264Aac,
+            options = VideoConversionOptions(
+                trimStartMs = 5_000L,
+                trimEndMs = 35_000L,
+                targetSizeMb = 8.0,
+            ),
+            availableEncoders = setOf("h264_mediacodec", "libopenh264", "mpeg4"),
+        )
+        val cmd = trimmedCompressedPlan.commands.single()
+        assertFalse(trimmedCompressedPlan.isPureCopy)
+        assertFalse(cmd.contains("libx264"))
+        assertFalse(cmd.contains("libx265"))
+        assertTrue(cmd.contains("-ss"))
+        assertTrue(cmd.contains("5.000"))
+        assertTrue(cmd.contains("-to"))
+        assertTrue(cmd.contains("35.000"))
+        assertTrue(cmd.contains("h264_mediacodec"))
+        assertTrue(cmd.contains("${kbps30s}k"))
+    }
+
+    @Test
+    fun saf_folder_cleanup_and_duration_formatting_work() {
+        assertEquals(
+            "خاص بتطبيق التحويل",
+            UiFormatters.cleanSafFolderDisplay(
+                "content://com.android.externalstorage.documents/tree/primary%3A%D8%AE%D8%A7%D8%B5%20%D8%A8%D8%AA%D8%B7%D8%A8%D9%8A%D9%82%20%D8%A7%D9%84%D8%AA%D8%AD%D9%88%D9%8A%D9%84",
+            ),
+        )
+        assertEquals("Download/Zero", UiFormatters.cleanSafFolderDisplay("home:Download/Zero"))
+        assertEquals("Movies/Clips", UiFormatters.cleanSafFolderDisplay("raw:/storage/emulated/0/Movies/Clips"))
+        assertEquals("00:05", UiFormatters.formatDurationMmSs(5_000L))
+        assertEquals("02:05", UiFormatters.formatDurationMmSs(125_000L))
+        assertEquals("1:01:05", UiFormatters.formatDurationMmSs(3_665_000L))
+
+        assertEquals(R.string.zc_status_completed, UiFormatters.resolveJobStatusRes("Completed"))
+        assertEquals(R.string.zc_status_queued, UiFormatters.resolveJobStatusRes("Queued"))
+        assertEquals(R.string.zc_status_running, UiFormatters.resolveJobStatusRes("Running"))
+        assertEquals(R.string.zc_status_failed, UiFormatters.resolveJobStatusRes("Failed"))
+        assertEquals(R.string.zc_status_cancelled, UiFormatters.resolveJobStatusRes("Cancelled"))
+
+        assertEquals(R.string.msg_image_completed, UiFormatters.resolveJobMessageSpec("Image conversion completed successfully")?.resId)
+        assertEquals(R.string.msg_fast_stream_copy, UiFormatters.resolveJobMessageSpec("Fast stream copy")?.resId)
+        assertEquals(R.string.msg_two_pass_gif, UiFormatters.resolveJobMessageSpec("Two-pass palette GIF")?.resId)
+        val audioSpec = UiFormatters.resolveJobMessageSpec("Audio extraction (MP3)")
+        assertEquals(R.string.msg_audio_extraction, audioSpec?.resId)
+        assertEquals("MP3", audioSpec?.formatArg)
+    }
+
+    @Test
+    fun update_checker_selects_matching_abi_release_apk() {
+        val assets = listOf(
+            "ZeroConverter-v0.3.0-arm32-release.apk" to "https://example.com/arm32.apk",
+            "ZeroConverter-v0.3.0-arm64-release.apk" to "https://example.com/arm64.apk",
+            "SHA256SUMS.txt" to "https://example.com/SHA256SUMS.txt",
+        )
+        assertEquals(
+            "https://example.com/arm64.apk",
+            UpdateChecker.selectReleaseApkAsset(assets, arrayOf("arm64-v8a", "armeabi-v7a")),
+        )
+        assertEquals(
+            "https://example.com/arm32.apk",
+            UpdateChecker.selectReleaseApkAsset(assets, arrayOf("armeabi-v7a", "armeabi")),
+        )
     }
 }

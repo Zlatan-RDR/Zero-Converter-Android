@@ -116,7 +116,7 @@ object UpdateChecker {
                 val htmlUrl = json.optString("html_url")
                 val notes = json.optString("body", "")
 
-                var apkUrl: String? = null
+                val assetPairs = mutableListOf<Pair<String, String>>()
                 var sha256AssetUrl: String? = null
                 val assets = json.optJSONArray("assets")
                 if (assets != null) {
@@ -124,8 +124,8 @@ object UpdateChecker {
                         val a = assets.getJSONObject(i)
                         val name = a.optString("name")
                         val url = a.optString("browser_download_url")
-                        if (name.endsWith(".apk", ignoreCase = true) && apkUrl == null) {
-                            apkUrl = url
+                        if (name.endsWith(".apk", ignoreCase = true)) {
+                            assetPairs.add(name to url)
                         } else if (name.endsWith(".sha256", ignoreCase = true) ||
                             name.contains("SHA256", ignoreCase = true)
                         ) {
@@ -133,6 +133,7 @@ object UpdateChecker {
                         }
                     }
                 }
+                val apkUrl = selectReleaseApkAsset(assetPairs, Build.SUPPORTED_ABIS)
 
                 val expectedSha = extractSha256FromText(notes)
                     ?: sha256AssetUrl?.let { fetchSha256Asset(it) }
@@ -233,6 +234,20 @@ object UpdateChecker {
                 Result.failure(e)
             }
         }
+
+    fun selectReleaseApkAsset(
+        assets: List<Pair<String, String>>,
+        supportedAbis: Array<String>,
+    ): String? {
+        val apks = assets.filter { (name, _) -> name.endsWith(".apk", ignoreCase = true) }
+        if (apks.isEmpty()) return null
+        val is64Bit = supportedAbis.any { it.contains("64", ignoreCase = true) }
+        val preferredToken = if (is64Bit) "arm64" else "arm32"
+        return apks.firstOrNull { (name, _) -> name.contains(preferredToken, ignoreCase = true) }?.second
+            ?: apks.firstOrNull { (name, _) -> !is64Bit && name.contains("armeabi", ignoreCase = true) }?.second
+            ?: apks.firstOrNull { (name, _) -> name.contains("release", ignoreCase = true) }?.second
+            ?: apks.first().second
+    }
 
     fun isNewerVersion(remoteTag: String, currentVersion: String): Boolean {
         val remoteParts = parseSemver(remoteTag)

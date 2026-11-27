@@ -370,6 +370,11 @@ private fun ConvertTab(
     val ddsMipmaps by viewModel.ddsMipmaps.collectAsState()
     val audioBitrate by viewModel.audioBitrateKbps.collectAsState()
     val audioMono by viewModel.audioMono.collectAsState()
+    val videoDurationMs by viewModel.videoDurationMs.collectAsState()
+    val trimStartMs by viewModel.trimStartMs.collectAsState()
+    val trimEndMs by viewModel.trimEndMs.collectAsState()
+    val targetSizeMb by viewModel.targetSizeMb.collectAsState()
+    val customTargetMbText by viewModel.customTargetMbText.collectAsState()
     val preflight by viewModel.preflight.collectAsState()
     val prefs by viewModel.preferences.collectAsState()
     val watchRunning by viewModel.watchServiceRunning.collectAsState()
@@ -444,8 +449,12 @@ private fun ConvertTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = prefs.outputTreeUri?.let { Uri.parse(it).lastPathSegment ?: it }
-                                ?: stringResource(R.string.output_default_app),
+                            text = prefs.outputTreeUri?.let {
+                                UiFormatters.cleanSafFolderDisplay(
+                                    it,
+                                    context.getString(R.string.output_internal_storage),
+                                )
+                            } ?: stringResource(R.string.output_default_app),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -586,6 +595,7 @@ private fun ConvertTab(
                 item {
                     val hasImage = files.any { it.probe.kind == "image" }
                     val hasAudio = files.any { it.probe.kind == "audio" }
+                    val hasVideo = files.any { it.probe.kind == "video" }
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -668,6 +678,20 @@ private fun ConvertTab(
                                         onCheckedChange = { viewModel.setAudioMono(it) },
                                     )
                                 }
+                            }
+
+                            if (hasVideo) {
+                                VideoTrimAndSizeCard(
+                                    durationMs = videoDurationMs,
+                                    trimStartMs = trimStartMs,
+                                    trimEndMs = trimEndMs,
+                                    targetSizeMb = targetSizeMb,
+                                    customSizeText = customTargetMbText,
+                                    targetFormat = selectedTarget,
+                                    onTrimChanged = { s, e -> viewModel.setTrimRange(s, e) },
+                                    onSelectTargetMb = { viewModel.setTargetSizeMb(it) },
+                                    onCustomSizeChanged = { viewModel.setCustomTargetMbText(it) },
+                                )
                             }
 
                             val pf = preflight
@@ -858,7 +882,7 @@ private fun QueueTab(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = "${job.status} · ${job.message}",
+                                        text = "${UiFormatters.localizeJobStatus(context, job.status)} · ${UiFormatters.localizeJobMessage(context, job.message)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,

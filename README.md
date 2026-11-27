@@ -1,17 +1,28 @@
 <div align="center">
 
-# ZeroConverter Android
+# ZeroConverter Android (v0.3.0)
 
-**محوّل ملفات محلي فائق السرعة لنظام أندرويد — صور، خامات ألعاب، HDR، PDF، صوت، وفيديو بدون إنترنت وبدون إعلانات**
+**محوّل ملفات محلي فائق السرعة لنظام أندرويد — صور، خامات ألعاب، HDR، PDF، صوت، وقصّ وضغط الفيديو بدون إنترنت**
 
 [![Android CI & Release](https://github.com/Zlatan-RDR/Zero-Converter-Android/actions/workflows/android-build.yml/badge.svg)](https://github.com/Zlatan-RDR/Zero-Converter-Android/actions/workflows/android-build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84.svg)](#)
 [![16 KB Page Size](https://img.shields.io/badge/16%20KB%20Page%20Size-Aligned-success.svg)](#)
 
-*An offline, zero-telemetry native Android port & extension of [zerofoundry/ZeroConverter](https://github.com/zerofoundry/ZeroConverter), powered by Rust JNI (`arm64-v8a`), Jetpack Compose, Jetpack Media3 Transformer, and FFmpegKit Full (LGPL · 16 KB aligned).*
+*An offline, zero-telemetry native Android port & extension of [zerofoundry/ZeroConverter](https://github.com/zerofoundry/ZeroConverter), powered by Rust JNI (`arm64-v8a` & `armeabi-v7a`), Jetpack Compose, Jetpack Media3 Transformer, and FFmpegKit Full (LGPL · 16 KB aligned).*
 
 </div>
+
+---
+
+## التحميل والنسخ المتوفرة | Downloads (`arm64` & `arm32`)
+
+| النسخة / Flavor | المعمارية / ABI | الأجهزة المناسبة | الحزمة / Asset |
+|---|---|---|---|
+| **64-bit (`arm64`)** *(الموصى بها)* | `arm64-v8a` | معظم هواتف أندرويد الحديثة (محاذاة **16 KB**) | `ZeroConverter-v0.3.0-arm64-release.apk` |
+| **32-bit (`arm32`)** | `armeabi-v7a` | الهواتف القديمة 32-bit (بكامل مزايا Rust Core + FFmpegKit Full) | `ZeroConverter-v0.3.0-arm32-release.apk` |
+
+*(يتعرف فاحص التحديثات داخل التطبيق تلقائياً على معمارية جهازك ويختار الحزمة المطابقة مع التحقق من `SHA256SUMS.txt`.)*
 
 ---
 
@@ -19,26 +30,19 @@
 
 ### المميزات الرئيسية
 - **يعمل 100% بدون إنترنت:** جميع التحويلات تتم محلياً على جهازك دون رفع أي ملف لأي خادم.
-- **نواة Rust أصلية عالية السرعة:** نقل مباشر لمحرك `zeroconverter-core` عبر جسر JNI بمحاذاة **16 KB** متوافقة بالكامل مع أندرويد 15 و16.
+- **نواة Rust أصلية عالية السرعة (`arm64-v8a` و`armeabi-v7a`):** محرك `zeroconverter-core` عبر JNI بمحاذاة **16 KB** لأندرويد 15 و16.
+- **قصّ الفيديو وضغط الحجم المستهدف (`v0.3.0`):**
+  - تحديد وقت البداية والنهاية (`00:00`) عبر `RangeSlider` وتطبيقه على تحويل الفيديو و`GIF` واستخراج الصوت.
+  - ضغط تلقائي لحجم مستهدف (`8 MB`, `10 MB`, `25 MB`, أو حجم مخصص) مع حساب معدل البت وتخفيض الدقة ذكياً (`720p`/`480p`) بترميزات LGPL فقط (`h264_mediacodec`, `libopenh264`, `libvpx-vp9`, `mpeg4`).
 - **دعم واسع لأكثر من 26 صيغة:**
-  - **الصور وخامات الألعاب وHDR وPDF:** قراءة وكتابة `PNG`, `JPG`, `WebP`, `BMP`, `TIFF`, `ICO`, `QOI`, `TGA`, `DDS`, `KTX2`, `EXR`, `HDR`، وقراءة `SVG` و`GIF` و`PSD`، وإنشاء ملفات `PDF` مباشرة من الصور، بالإضافة لكتابة `AVIF` ومستويات **Mipmaps** لخامات DDS/KTX2.
-  - **الصوت:** قراءة وكتابة `WAV`, `MP3 (LAME 3.100)`, `FLAC`, `AIFF`, `Opus`, `M4A`, `AAC` وقراءة `OGG` مع الحفاظ على دقة 16/24-bit في الصيغ غير المضغوطة.
-  - **الفيديو والصور المتحركة GIF:**
-    - تسريع عتادي عبر **Jetpack Media3 Transformer** ونسخ مباشر فوري (`Fast Stream Copy`) للحاويات المتوافقة (`MP4`, `MOV`, `MKV`, `WebM`).
-    - محرك **FFmpegKit Full 8.1.9 (LGPL)** مدمج لقراءة `MP4`, `M4V`, `MKV`, `MOV`, `WebM`, `AVI` وتحويل `GIF` ثنائي التمرير بجودة ألوان عالية (`palettegen` + `paletteuse`) واستخراج الصوت بجميع الصيغ.
+  - **الصور وخامات الألعاب وHDR وPDF:** قراءة وكتابة `PNG`, `JPG`, `WebP`, `BMP`, `TIFF`, `ICO`, `QOI`, `TGA`, `DDS`, `KTX2`, `EXR`, `HDR`، وقراءة `SVG`, `GIF`, `PSD`، وإنشاء `PDF` وكتابة `AVIF` ومستويات **Mipmaps** لخامات DDS/KTX2.
+  - **الصوت:** `WAV`, `MP3 (LAME 3.100)`, `FLAC`, `AIFF`, `Opus`, `M4A`, `AAC`, وقراءة `OGG`.
+  - **الفيديو وGIF:** Jetpack Media3 + نسخ فوري للحاويات المتوافقة + FFmpegKit Full 8.1.9 LGPL لقراءة `MP4`, `M4V`, `MKV`, `MOV`, `WebM`, `AVI` وتحويل `GIF` ثنائي التمرير.
 - **ميزة «إعادة التسمية للتحويل» (Rename to Convert):**
-  - أعد تسمية أي ملف في مدير الملفات من `photo.jpg` إلى `photo.webp` ليتم تحويله تلقائياً في مكانه.
-  - أعد تسمية **مجلد كامل** مثل `Album` إلى `Album.webp` ليتم تحويل جميع الملفات المؤهلة داخله (بحد أقصى 2000 ملف وتجاهل الملفات أكبر من 100 MB) ثم إرجاع اسم المجلد الأصلي تلقائياً.
-  - يدعم علامات الاختصار في أي ترتيب:
-    - `&` لعكس خيار الاحتفاظ بالأصل.
-    - `@N` (مثلاً `@1024`) لتغيير أكبر ضلع للصورة.
-    - `+` لفتح نافذة تأكيد سريعة قبل التحويل.
-  - يعتمد على **رصد مزدوج** (`FileObserver` + `Snapshot Polling Diff`) وفحص **Magic Bytes** لتجاوز قيود نظام FUSE في أندرويد 11–16 وHyperOS.
-- **سلة محذوفات آمنة ومجلد إخراج مخصص:** استعادة الملفات الأصلية المحذوفة أو إفراغ السلة مع حفظ تلقائي أو مخصص عبر SAF.
-- **نافذة التحويل السريعة عند المشاركة (`QuickShareActivity`):** شارك ملفاتك من المعرض أو واتساب أو تليجرام لتظهر نافذة عائمة للتحويل السريع وزر «تحويل ومشاركة فوراً» دون مغادرة التطبيق.
-- **قوالب التحويل الجاهزة + القوالب المخصّصة:** ضغط لواتساب (`WebP · 1280px`)، ملصق تليجرام (`WebP · 512px`)، استخراج `MP3`، و`GIF خفيف` مع إمكانية حفظ قوالبك الخاصة.
-- **أيقونة الإعدادات السريعة وزر مشاركة بالإشعار:** أيقونة نظام لتشغيل/إيقاف مراقبة إعادة التسمية بضغطة واحدة، وزر «مشاركة» مباشر على إشعار اكتمال التحويل، وشاشة إرشاد تفاعلية بـ 3 خطوات عند أول تشغيل.
-- **فاحص تحديثات مدمج:** يتحقق تلقائياً (أو يدوياً) من آخر إصدار في `Zlatan-RDR/Zero-Converter-Android` مع تحقق **SHA-256** قبل التثبيت.
+  - أعد تسمية أي ملف في مدير الملفات (`photo.jpg` ← `photo.webp`) أو **مجلد كامل** (`Album` ← `Album.webp` بحد أقصى 2000 ملف وتجاهل >100 MB) ليُحوَّل في مكانه وتُنقل الأصول تلقائياً إلى السلة الآمنة `.Trash` عند إيقاف الاحتفاظ بالأصل.
+  - علامات الاختصار: `&` (عكس الاحتفاظ بالأصل)، `@N` (أكبر ضلع)، `+` (خيارات سريعة)، برصد مزدوج (`FileObserver` + `Snapshot Diff`) وفحص **Magic Bytes**.
+- **نافذة التحويل السريعة (`QuickShareActivity`) والقوالب الجاهزة:** شارك من المعرض أو واتساب أو تليجرام لتحويل ومشاركة فوراً فوق التطبيق الحالي، مع قوالب «ضغط لواتساب»، «ملصق تليجرام»، «استخراج MP3»، «GIF خفيف» وإمكانية حفظ قوالب مخصّصة.
+- **أيقونة الإعدادات السريعة وزر «مشاركة» بالإشعار والإرشاد الترحيبي:** شارة حالة خضراء `✓` للأذونات، وتحديث فوري من شريط النظام، ومشاركة مباشرة من إشعار الاكتمال، وجولة إرشادية من 3 صفحات.
 
 ### دليل التفعيل على أندرويد 15 وHyperOS (شاومي / بوكو)
 لضمان عمل ميزة **«إعادة التسمية للتحويل»** باستمرار في الخلفية على واجهات مثل HyperOS / MIUI:
@@ -57,7 +61,9 @@
 - **Wide Format Matrix (Images, Textures, HDR, PDF, Audio, Video & GIF):**
   - **Images / Textures / HDR / PDF:** Read & write `PNG`, `JPG`, `WebP`, `BMP`, `TIFF`, `ICO`, `QOI`, `TGA`, `DDS`, `KTX2`, `EXR`, `HDR`; read `SVG`, `GIF`, `PSD`; export raster images directly to `PDF`; encode `AVIF`; configure DDS compression & mipmaps.
   - **Audio:** `WAV`, `MP3 (LAME 3.100)`, `FLAC`, `AIFF`, `Opus`, `M4A`, `AAC` (plus `OGG` decoding).
-  - **Video & Animated GIF:** Hardware-accelerated **Jetpack Media3 Transformer** + instant container stream copy + **FFmpegKit Full 8.1.9 (LGPL)** supporting `MP4`, `M4V`, `MKV`, `MOV`, `WebM`, `AVI`, two-pass palette `GIF`, and audio extraction.
+- **Video & Animated GIF (Trim + Target Size Compression in `v0.3.0`):**
+  - Range slider trim (`MM:SS` start/end) across video conversions (`MP4`, `MKV`, `MOV`, `WebM`, `GIF`) and audio extraction.
+  - Target size compression (`8 MB`, `10 MB`, `25 MB`, or custom MB) with dynamic bitrate calculation (`targetVideoBitrateKbps`), smart resolution downscaling (`720p`/`480p`), and strict **LGPL-only** encoders (`h264_mediacodec`, `libopenh264`, `libvpx-vp9`, `mpeg4`), alongside Jetpack Media3 & FFmpegKit Full (`arm64` & `arm32`).
 - **Rename-to-Convert Background Watcher (`FolderWatchService`):**
   - Rename files (`photo.jpg` → `photo.webp`) or entire folders (`Album` → `Album.webp`, up to 2,000 files, skipping >100 MB files and restoring the folder name afterward).
   - Supports inline modifiers in any order: `&` (toggle keep original), `@N` (max dimension), `+` (prompt before converting).
@@ -71,16 +77,16 @@
 
 ## Build & Release Signing
 
-1. **Unit tests & Debug APK:**
+1. **Unit tests & Debug APK (`arm64`):**
    ```bash
    cd android
-   ./gradlew testDebugUnitTest assembleDebug
+   ./gradlew testArm64DebugUnitTest assembleArm64Debug
    ```
-2. **Signed Release APK (env vars or GitHub Actions Secrets):**
+2. **Signed Release APKs (env vars or GitHub Actions Secrets):**
    Set `ZC_KEYSTORE_PATH`, `ZC_KEYSTORE_PASSWORD`, `ZC_KEY_ALIAS`, `ZC_KEY_PASSWORD` (and in GitHub Actions: `ZC_KEYSTORE_BASE64`, `ZC_KEYSTORE_PASSWORD`, `ZC_KEY_ALIAS`, `ZC_KEY_PASSWORD`):
    ```bash
    cd android
-   ./gradlew testDebugUnitTest assembleRelease
+   ./gradlew testArm64DebugUnitTest assembleArm64Release
    ```
 
 ## Attribution & License

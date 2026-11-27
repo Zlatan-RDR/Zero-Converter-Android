@@ -26,6 +26,7 @@ import com.zerofoundry.zeroconverter.update.ReleaseInfo
 import com.zerofoundry.zeroconverter.update.UpdateCheckState
 import com.zerofoundry.zeroconverter.update.UpdateChecker
 import com.zerofoundry.zeroconverter.update.UpdateRepository
+import com.zerofoundry.zeroconverter.video.readVideoDurationMs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,6 +100,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _audioMono = MutableStateFlow(false)
     val audioMono: StateFlow<Boolean> = _audioMono.asStateFlow()
+
+    private val _videoDurationMs = MutableStateFlow(0L)
+    val videoDurationMs: StateFlow<Long> = _videoDurationMs.asStateFlow()
+
+    private val _trimStartMs = MutableStateFlow(0L)
+    val trimStartMs: StateFlow<Long> = _trimStartMs.asStateFlow()
+
+    private val _trimEndMs = MutableStateFlow(0L)
+    val trimEndMs: StateFlow<Long> = _trimEndMs.asStateFlow()
+
+    private val _targetSizeMb = MutableStateFlow<Double?>(null)
+    val targetSizeMb: StateFlow<Double?> = _targetSizeMb.asStateFlow()
+
+    private val _customTargetMbText = MutableStateFlow("")
+    val customTargetMbText: StateFlow<String> = _customTargetMbText.asStateFlow()
 
     private val _preflight = MutableStateFlow<PreflightResult?>(null)
     val preflight: StateFlow<PreflightResult?> = _preflight.asStateFlow()
@@ -184,12 +200,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val merged = (_files.value + newItems).distinctBy { it.staged.localPath }
         _files.value = merged
+        val firstVideo = merged.firstOrNull { it.probe.kind == "video" }
+        val dur = firstVideo?.let { readVideoDurationMs(it.staged.localPath) } ?: 0L
+        _videoDurationMs.value = dur
+        _trimStartMs.value = 0L
+        _trimEndMs.value = dur
         recomputeTargets(merged)
     }
 
     fun removeFile(path: String) {
         val next = _files.value.filterNot { it.staged.localPath == path }
         _files.value = next
+        if (next.none { it.probe.kind == "video" }) {
+            _videoDurationMs.value = 0L
+            _trimStartMs.value = 0L
+            _trimEndMs.value = 0L
+        }
         recomputeTargets(next)
     }
 
@@ -198,6 +224,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _availableTargets.value = emptyList()
         _selectedTarget.value = null
         _preflight.value = null
+        _videoDurationMs.value = 0L
+        _trimStartMs.value = 0L
+        _trimEndMs.value = 0L
+        _targetSizeMb.value = null
+        _customTargetMbText.value = ""
     }
 
     fun selectTarget(format: String) {
@@ -233,6 +264,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setAudioMono(mono: Boolean) {
         _audioMono.value = mono
+    }
+
+    fun setTrimRange(startMs: Long, endMs: Long) {
+        _trimStartMs.value = startMs.coerceAtLeast(0L)
+        _trimEndMs.value = endMs.coerceAtLeast(_trimStartMs.value)
+    }
+
+    fun setTargetSizeMb(mb: Double?) {
+        _targetSizeMb.value = mb?.takeIf { it > 0.0 }
+    }
+
+    fun setCustomTargetMbText(text: String) {
+        _customTargetMbText.value = text
     }
 
     fun applyPreset(preset: ConversionPreset) {
@@ -313,6 +357,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _audioBitrateKbps.value?.let { obj.put("bitrate_kbps", it) }
         if (_audioMono.value) {
             obj.put("channels", 1)
+        }
+        val dur = _videoDurationMs.value
+        val s = _trimStartMs.value
+        val e = _trimEndMs.value
+        if (dur > 0L && (s > 0L || e in 1L until dur)) {
+            obj.put("trim_start_ms", s)
+            if (e > s) obj.put("trim_end_ms", e)
+        }
+        _targetSizeMb.value?.takeIf { it > 0.0 }?.let {
+            obj.put("target_size_mb", it)
         }
         return obj
     }

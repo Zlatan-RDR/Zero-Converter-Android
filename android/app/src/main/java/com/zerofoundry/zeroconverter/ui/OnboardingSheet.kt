@@ -19,6 +19,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Security
@@ -40,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,12 +59,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.zerofoundry.zeroconverter.R
 import com.zerofoundry.zeroconverter.data.ConversionPreset
+import com.zerofoundry.zeroconverter.video.FfmpegCommandPlanner
 import kotlinx.coroutines.launch
 
 @Composable
@@ -446,5 +451,151 @@ private fun OnboardingHeroHeader(icon: ImageVector, title: String) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
+    }
+}
+
+@Composable
+fun VideoTrimAndSizeCard(
+    durationMs: Long,
+    trimStartMs: Long,
+    trimEndMs: Long,
+    targetSizeMb: Double?,
+    customSizeText: String,
+    targetFormat: String?,
+    onTrimChanged: (Long, Long) -> Unit,
+    onSelectTargetMb: (Double?) -> Unit,
+    onCustomSizeChanged: (String) -> Unit,
+) {
+    var showCustomField by remember(targetSizeMb, customSizeText) {
+        mutableStateOf(
+            targetSizeMb != null && targetSizeMb !in listOf(8.0, 10.0, 25.0) || customSizeText.isNotEmpty(),
+        )
+    }
+    val effectiveDurationMs = durationMs.coerceAtLeast(1_000L)
+    val clampedStart = trimStartMs.coerceIn(0L, effectiveDurationMs - 500L)
+    val clampedEnd = trimEndMs.coerceIn(clampedStart + 500L, effectiveDurationMs)
+    val isContainerTarget = targetFormat?.lowercase() in setOf("mp4", "mkv", "mov", "webm")
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ContentCut,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = stringResource(R.string.video_trim_size_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            if (durationMs > 500L) {
+                Text(
+                    text = stringResource(
+                        R.string.video_trim_range,
+                        UiFormatters.formatDurationMmSs(clampedStart),
+                        UiFormatters.formatDurationMmSs(clampedEnd),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+                RangeSlider(
+                    value = clampedStart.toFloat()..clampedEnd.toFloat(),
+                    onValueChange = { range ->
+                        val s = range.start.toLong().coerceIn(0L, effectiveDurationMs - 500L)
+                        val e = range.endInclusive.toLong().coerceIn(s + 500L, effectiveDurationMs)
+                        onTrimChanged(s, e)
+                    },
+                    valueRange = 0f..effectiveDurationMs.toFloat(),
+                )
+            }
+
+            if (isContainerTarget) {
+                Text(
+                    text = stringResource(R.string.video_target_size_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = targetSizeMb == null && !showCustomField,
+                        onClick = {
+                            showCustomField = false
+                            onCustomSizeChanged("")
+                            onSelectTargetMb(null)
+                        },
+                        label = { Text(stringResource(R.string.video_size_original)) },
+                    )
+                    listOf(8.0 to "8 MB", 10.0 to "10 MB", 25.0 to "25 MB").forEach { (mb, label) ->
+                        FilterChip(
+                            selected = !showCustomField && targetSizeMb == mb,
+                            onClick = {
+                                showCustomField = false
+                                onCustomSizeChanged("")
+                                onSelectTargetMb(mb)
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                    FilterChip(
+                        selected = showCustomField,
+                        onClick = { showCustomField = true },
+                        label = { Text(stringResource(R.string.video_size_custom)) },
+                    )
+                }
+
+                if (showCustomField) {
+                    OutlinedTextField(
+                        value = customSizeText,
+                        onValueChange = { raw ->
+                            val filtered = raw.filter { it.isDigit() || it == '.' }.take(6)
+                            onCustomSizeChanged(filtered)
+                            onSelectTargetMb(filtered.toDoubleOrNull()?.takeIf { it > 0.0 })
+                        },
+                        label = { Text(stringResource(R.string.video_size_custom_hint)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                val selectedMb = targetSizeMb?.takeIf { it > 0.0 }
+                if (selectedMb != null && durationMs > 0L) {
+                    val clipSec = ((clampedEnd - clampedStart).coerceAtLeast(500L)) / 1000.0
+                    val estBitrate = FfmpegCommandPlanner.computeTargetVideoBitrateKbps(selectedMb, clipSec)
+                    Text(
+                        text = stringResource(R.string.video_estimated_bitrate, estBitrate),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    val downscale = FfmpegCommandPlanner.recommendedDownscaleHeight(estBitrate, 1080)
+                    if (downscale != null) {
+                        Text(
+                            text = stringResource(R.string.video_auto_downscale, downscale),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

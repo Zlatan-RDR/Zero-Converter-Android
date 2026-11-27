@@ -56,7 +56,9 @@ import com.zerofoundry.zeroconverter.data.SafFileHelper
 import com.zerofoundry.zeroconverter.data.StagedInput
 import com.zerofoundry.zeroconverter.service.ConversionForegroundService
 import com.zerofoundry.zeroconverter.ui.PresetsBar
+import com.zerofoundry.zeroconverter.ui.VideoTrimAndSizeCard
 import com.zerofoundry.zeroconverter.ui.theme.ZeroConverterTheme
+import com.zerofoundry.zeroconverter.video.readVideoDurationMs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -81,6 +83,11 @@ class QuickShareActivity : AppCompatActivity() {
     private var selectedTarget by mutableStateOf<String?>(null)
     private var quality by mutableIntStateOf(90)
     private var longestEdge by mutableStateOf("")
+    private var videoDurationMs by mutableStateOf(0L)
+    private var trimStartMs by mutableStateOf(0L)
+    private var trimEndMs by mutableStateOf(0L)
+    private var targetSizeMb by mutableStateOf<Double?>(null)
+    private var customSizeText by mutableStateOf("")
     private var loading by mutableStateOf(true)
     private var convertingAndSharing by mutableStateOf(false)
     private var errorText by mutableStateOf<String?>(null)
@@ -112,10 +119,15 @@ class QuickShareActivity : AppCompatActivity() {
                     .filter { it.probe.kind != "unknown" }
                 val pairs = joined.map { it.probe.kind to it.probe.extension }
                 val targets = caps.sharedOutputs(pairs)
+                val firstVideoPath = joined.firstOrNull { it.probe.kind == "video" }?.staged?.localPath
+                val probedDur = firstVideoPath?.let { readVideoDurationMs(it) } ?: 0L
                 withContext(Dispatchers.Main) {
                     items = joined
                     availableTargets = targets
                     selectedTarget = targets.firstOrNull()
+                    videoDurationMs = probedDur
+                    trimStartMs = 0L
+                    trimEndMs = probedDur
                     loading = false
                 }
             }.onFailure { err ->
@@ -138,8 +150,20 @@ class QuickShareActivity : AppCompatActivity() {
                     selectedTarget = selectedTarget,
                     quality = quality,
                     longestEdge = longestEdge,
+                    hasVideo = items.any { it.probe.kind == "video" },
+                    videoDurationMs = videoDurationMs,
+                    trimStartMs = trimStartMs,
+                    trimEndMs = trimEndMs,
+                    targetSizeMb = targetSizeMb,
+                    customSizeText = customSizeText,
                     errorText = errorText,
                     onSelectTarget = { selectedTarget = it },
+                    onTrimChanged = { s, e ->
+                        trimStartMs = s
+                        trimEndMs = e
+                    },
+                    onSelectTargetMb = { targetSizeMb = it },
+                    onCustomSizeChanged = { customSizeText = it },
                     onApplyPreset = { preset ->
                         quality = preset.quality
                         longestEdge = preset.maxEdge?.toString().orEmpty()
@@ -165,6 +189,11 @@ class QuickShareActivity : AppCompatActivity() {
             put("overwrite", settingsRepo.currentPreferences().overwriteExisting)
             put("confirm_large", true)
             longestEdge.toIntOrNull()?.takeIf { it > 0 }?.let { put("longest_edge", it) }
+            if (videoDurationMs > 0L && (trimStartMs > 0L || trimEndMs in 1L until videoDurationMs)) {
+                put("trim_start_ms", trimStartMs)
+                if (trimEndMs > trimStartMs) put("trim_end_ms", trimEndMs)
+            }
+            targetSizeMb?.takeIf { it > 0.0 }?.let { put("target_size_mb", it) }
         }
         val optsStr = opts.toString()
 
@@ -268,8 +297,17 @@ private fun QuickShareSheetContent(
     selectedTarget: String?,
     quality: Int,
     longestEdge: String,
+    hasVideo: Boolean,
+    videoDurationMs: Long,
+    trimStartMs: Long,
+    trimEndMs: Long,
+    targetSizeMb: Double?,
+    customSizeText: String,
     errorText: String?,
     onSelectTarget: (String) -> Unit,
+    onTrimChanged: (Long, Long) -> Unit,
+    onSelectTargetMb: (Double?) -> Unit,
+    onCustomSizeChanged: (String) -> Unit,
     onApplyPreset: (ConversionPreset) -> Unit,
     onConvertOnly: () -> Unit,
     onConvertAndShare: () -> Unit,
@@ -353,6 +391,20 @@ private fun QuickShareSheetContent(
                             label = { Text(fmt.uppercase()) },
                         )
                     }
+                }
+
+                if (hasVideo && selectedTarget != null) {
+                    VideoTrimAndSizeCard(
+                        durationMs = videoDurationMs,
+                        trimStartMs = trimStartMs,
+                        trimEndMs = trimEndMs,
+                        targetSizeMb = targetSizeMb,
+                        customSizeText = customSizeText,
+                        targetFormat = selectedTarget,
+                        onTrimChanged = onTrimChanged,
+                        onSelectTargetMb = onSelectTargetMb,
+                        onCustomSizeChanged = onCustomSizeChanged,
+                    )
                 }
 
                 if (!errorText.isNullOrBlank()) {

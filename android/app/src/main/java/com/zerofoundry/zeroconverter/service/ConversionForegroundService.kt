@@ -263,6 +263,9 @@ class ConversionForegroundService : Service() {
                             preferFastTransmux = true,
                             preferMedia3 = settings.currentPreferences().preferMedia3Video,
                             bitrateKbps = optsObj.optInt("bitrate_kbps").takeIf { it > 0 },
+                            trimStartMs = if (optsObj.has("trim_start_ms")) optsObj.optLong("trim_start_ms").takeIf { it > 0L } else null,
+                            trimEndMs = if (optsObj.has("trim_end_ms")) optsObj.optLong("trim_end_ms").takeIf { it > 0L } else null,
+                            targetSizeMb = if (optsObj.has("target_size_mb")) optsObj.optDouble("target_size_mb").takeIf { !it.isNaN() && it > 0.0 } else null,
                         ),
                         onProgress = { pct, msg ->
                             currentFileLabel = srcFile.name

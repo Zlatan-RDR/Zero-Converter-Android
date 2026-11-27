@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Handler
@@ -29,6 +30,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.Locale
 import kotlin.coroutines.coroutineContext
 
 data class VideoConversionOptions(
@@ -36,7 +38,25 @@ data class VideoConversionOptions(
     val preferFastTransmux: Boolean = true,
     val preferMedia3: Boolean = true,
     val bitrateKbps: Int? = null,
+    val trimStartMs: Long? = null,
+    val trimEndMs: Long? = null,
+    val targetSizeMb: Double? = null,
 )
+
+fun readVideoDurationMs(filePath: String): Long {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(filePath)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ?.toLongOrNull()
+            ?.coerceAtLeast(0L)
+            ?: 0L
+    } catch (_: Exception) {
+        0L
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
 
 data class VideoConversionResult(
     val success: Boolean,
@@ -105,6 +125,35 @@ object FfmpegCommandPlanner {
         }
     }
 
+    fun computeTargetVideoBitrateKbps(
+        targetSizeMb: Double,
+        durationSec: Double,
+        audioBitrateKbps: Int = 128,
+    ): Int {
+        val safeSec = durationSec.coerceAtLeast(0.5)
+        val raw = ((targetSizeMb * 8192.0 * 0.92) / safeSec).toInt() - audioBitrateKbps
+        return maxOf(150, raw)
+    }
+
+    fun recommendedDownscaleHeight(videoBitrateKbps: Int, sourceHeight: Int): Int? = when {
+        videoBitrateKbps < 500 && (sourceHeight <= 0 || sourceHeight > 480) -> 480
+        videoBitrateKbps < 1200 && (sourceHeight <= 0 || sourceHeight > 720) -> 720
+        else -> null
+    }
+
+    private fun buildTrimArgs(options: VideoConversionOptions): List<String> {
+        val args = mutableListOf<String>()
+        val startMs = options.trimStartMs?.takeIf { it > 0L }
+        val endMs = options.trimEndMs?.takeIf { end -> end > (startMs ?: 0L) }
+        if (startMs != null) {
+            args.addAll(listOf("-ss", String.format(Locale.US, "%.3f", startMs / 1000.0)))
+        }
+        if (endMs != null) {
+            args.addAll(listOf("-to", String.format(Locale.US, "%.3f", endMs / 1000.0)))
+        }
+        return args
+    }
+
     fun plan(
         inputPath: String,
         outputPath: String,
@@ -117,26 +166,43 @@ object FfmpegCommandPlanner {
         val target = targetFormat.lowercase()
         val br = options.bitrateKbps ?: 192
         val q = options.quality.coerceIn(1, 100)
+        val trimArgs = buildTrimArgs(options)
+        val hasTrim = trimArgs.isNotEmpty()
+        val targetSizeMb = options.targetSizeMb?.takeIf { it > 0.0 }
+
+        val effectiveDurationSec = run {
+            val start = options.trimStartMs?.coerceAtLeast(0L) ?: 0L
+            val end = options.trimEndMs?.takeIf { it > start } ?: media.durationMs
+            val spanMs = (end - start).takeIf { it > 0L } ?: media.durationMs
+            spanMs.coerceAtLeast(500L) / 1000.0
+        }
 
         if (target == "gif") {
             val pal = palettePath ?: "$outputPath.palette.png"
             val vfScale = "fps=12,scale=min(480\\,iw):-1:flags=lanczos"
-            val pass1 = listOf(
-                "-y", "-i", inputPath,
-                "-vf", "$vfScale,palettegen=stats_mode=diff",
-                "-frames:v", "1", pal,
-            )
-            val pass2 = listOf(
-                "-y", "-i", inputPath, "-i", pal,
-                "-lavfi", "$vfScale [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle",
-                "-loop", "0", outputPath,
-            )
+            val pass1 = mutableListOf("-y", "-i", inputPath).apply {
+                addAll(trimArgs)
+                addAll(listOf("-vf", "$vfScale,palettegen=stats_mode=diff", "-frames:v", "1", pal))
+            }
+            val pass2 = mutableListOf("-y", "-i", inputPath).apply {
+                addAll(trimArgs)
+                addAll(
+                    listOf(
+                        "-i", pal,
+                        "-lavfi", "$vfScale [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle",
+                        "-loop", "0", outputPath,
+                    ),
+                )
+            }
             return FfmpegPlan(listOf(pass1, pass2), isPureCopy = false, description = "Two-pass palette GIF")
         }
 
         if (target in WRITABLE_AUDIO_TARGETS) {
-            val base = mutableListOf("-y", "-i", inputPath, "-vn", "-sn", "-dn")
-            val isAacSource = media.audioCodec.equals("aac", ignoreCase = true)
+            val base = mutableListOf("-y", "-i", inputPath).apply {
+                addAll(trimArgs)
+                addAll(listOf("-vn", "-sn", "-dn"))
+            }
+            val isAacSource = !hasTrim && media.audioCodec.equals("aac", ignoreCase = true)
             when (target) {
                 "m4a" -> {
                     if (isAacSource) base.addAll(listOf("-c:a", "copy"))
@@ -163,37 +229,65 @@ object FfmpegCommandPlanner {
         }
 
         // Container conversion: MP4 / MKV / MOV / WebM
-        val copyVideo = media.videoCodec == null || videoFitsContainer(target, media.videoCodec)
-        val copyAudio = media.audioCodec == null || audioFitsContainer(target, media.audioCodec)
+        val copyVideo = !hasTrim && targetSizeMb == null &&
+            (media.videoCodec == null || videoFitsContainer(target, media.videoCodec))
+        val copyAudio = !hasTrim && targetSizeMb == null &&
+            (media.audioCodec == null || audioFitsContainer(target, media.audioCodec))
 
-        val args = mutableListOf("-y", "-i", inputPath, "-map", "0:v:0?", "-map", "0:a?")
+        val effectiveAudioKbps = if (target == "webm") 96 else (options.bitrateKbps ?: 128)
+        val computedTargetKbps = targetSizeMb?.let {
+            computeTargetVideoBitrateKbps(it, effectiveDurationSec, effectiveAudioKbps)
+        }
+        val capHeight = computedTargetKbps?.let { recommendedDownscaleHeight(it, media.height) }
+
+        val args = mutableListOf("-y", "-i", inputPath).apply {
+            addAll(trimArgs)
+            addAll(listOf("-map", "0:v:0?", "-map", "0:a?"))
+        }
+        val scaleFilter = if (capHeight != null) {
+            "scale=trunc(oh*a/2)*2:min(ih\\,$capHeight):flags=lanczos"
+        } else {
+            "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+        }
+
         if (copyVideo) {
             args.addAll(listOf("-c:v", "copy"))
             if (media.videoCodec.equals("hevc", true) && target in setOf("mp4", "mov")) {
                 args.addAll(listOf("-tag:v:0", "hvc1"))
             }
         } else if (target == "webm") {
-            val crf = (50 - (q * 0.2)).toInt().coerceIn(20, 48)
+            args.addAll(listOf("-c:v", "libvpx-vp9"))
+            if (computedTargetKbps != null) {
+                args.addAll(listOf("-b:v", "${computedTargetKbps}k", "-maxrate", "${(computedTargetKbps * 1.15).toInt()}k", "-bufsize", "${computedTargetKbps * 2}k"))
+            } else {
+                val crf = (50 - (q * 0.2)).toInt().coerceIn(20, 48)
+                args.addAll(listOf("-b:v", "0", "-crf", crf.toString()))
+            }
             args.addAll(
                 listOf(
-                    "-c:v", "libvpx-vp9",
-                    "-b:v", "0",
-                    "-crf", crf.toString(),
                     "-deadline", "good",
                     "-cpu-used", "4",
                     "-row-mt", "1",
                     "-pix_fmt", "yuv420p",
+                    "-vf", scaleFilter,
                 ),
             )
         } else {
             val h264Enc = selectLgplH264Encoder(availableEncoders)
-            val kbps = (800 + q * 45).coerceIn(800, 8000)
+            val kbps = computedTargetKbps ?: (800 + q * 45).coerceIn(800, 8000)
             args.addAll(
                 listOf(
                     "-c:v", h264Enc,
                     "-b:v", "${kbps}k",
+                ),
+            )
+            if (computedTargetKbps != null) {
+                args.addAll(listOf("-maxrate", "${(kbps * 1.15).toInt()}k", "-bufsize", "${kbps * 2}k"))
+            }
+            args.addAll(
+                listOf(
                     "-pix_fmt", "yuv420p",
-                    "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                    "-vf", scaleFilter,
                 ),
             )
         }
@@ -201,9 +295,9 @@ object FfmpegCommandPlanner {
         if (copyAudio) {
             args.addAll(listOf("-c:a", "copy"))
         } else if (target == "webm") {
-            args.addAll(listOf("-c:a", "libopus", "-b:a", "128k"))
+            args.addAll(listOf("-c:a", "libopus", "-b:a", "${effectiveAudioKbps}k"))
         } else {
-            args.addAll(listOf("-c:a", "aac", "-b:a", "${br}k"))
+            args.addAll(listOf("-c:a", "aac", "-b:a", "${effectiveAudioKbps}k"))
         }
 
         args.addAll(listOf("-map_metadata", "0"))
@@ -641,9 +735,12 @@ object VideoConversionCoordinator {
     ): VideoConversionResult {
         val target = targetFormat.lowercase()
         val src = inputFile.extension.lowercase()
+        val requiresFfmpegProcessing = (options.trimStartMs ?: 0L) > 0L ||
+            options.trimEndMs != null ||
+            (options.targetSizeMb ?: 0.0) > 0.0
 
         // Fast stream copy (-c copy) via MediaMuxer first for MP4<->MOV or WebM<->WebM
-        if (options.preferFastTransmux && FastStreamTransmuxer.canAttempt(src, target)) {
+        if (!requiresFfmpegProcessing && options.preferFastTransmux && FastStreamTransmuxer.canAttempt(src, target)) {
             val fast = FastStreamTransmuxer.transmux(inputFile, outputFile, target, onProgress)
             if (fast.success) return fast
         }
@@ -652,7 +749,7 @@ object VideoConversionCoordinator {
         // (including WebM -> MP4 hardware H.264 + AAC transcode via MediaCodec)
         val media3Route = target in setOf("mp4", "mov", "m4a", "aac") &&
             src in setOf("mp4", "m4v", "mov", "3gp", "webm")
-        if (options.preferMedia3 && media3Route) {
+        if (!requiresFfmpegProcessing && options.preferMedia3 && media3Route) {
             val res = media3.convert(context, inputFile, outputFile, target, options, onProgress)
             if (res.success) return res
         }

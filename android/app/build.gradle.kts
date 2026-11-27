@@ -12,13 +12,28 @@ android {
         applicationId = "com.zerofoundry.zeroconverter"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
 
         buildConfigField("String", "UPDATE_REPO", "\"Zlatan-RDR/Zero-Converter-Android\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk {
-            abiFilters += listOf("arm64-v8a")
+    }
+
+    flavorDimensions += "abi"
+    productFlavors {
+        create("arm64") {
+            dimension = "abi"
+            ndk {
+                abiFilters.clear()
+                abiFilters += listOf("arm64-v8a")
+            }
+        }
+        create("arm32") {
+            dimension = "abi"
+            ndk {
+                abiFilters.clear()
+                abiFilters += listOf("armeabi-v7a")
+            }
         }
     }
 
@@ -117,7 +132,11 @@ dependencies {
     implementation("androidx.media3:media3-common:1.5.1")
 
     // Maintained FFmpegKit Full (Android SDK 35, 16 KB page aligned, LGPL, drop-in com.arthenica.ffmpegkit API)
-    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9")
+    add("arm64Implementation", "dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9")
+    val arm32FfmpegAar = file("libs/ffmpeg-kit-arm32.aar")
+    if (arm32FfmpegAar.exists()) {
+        add("arm32Implementation", files(arm32FfmpegAar))
+    }
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

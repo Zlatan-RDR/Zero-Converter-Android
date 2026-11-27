@@ -1,1 +1,1 @@
-6146df0bc0e382137495d53b00d3b8b62a5ab11e080b52db9b5cabeeedf19082  ZeroConverter-v0.2.0-arm64-release.apk
+21eb963c77c04647d9d8228d18bd8b94a7ca62ce262f1186258999cdeb19f4fc  ZeroConverter-v0.3.0-arm64-release.apk
